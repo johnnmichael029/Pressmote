@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PressMote — Sandigan ERP Presentation</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #0A0A0F;
+            color: #FFF;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ── Progress Bar ── */
+        #progress-bar {
+            position: fixed;
+            top: 0; left: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #4A6CF7, #6B8FFB);
+            transition: width 0.4s ease;
+            z-index: 100;
+        }
+
+        /* ── Slides Container ── */
+        .slides-wrapper {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .slide {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 80px;
+            text-align: center;
+            opacity: 0;
+            transform: translateX(100%);
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: none;
+        }
+
+        .slide.active {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: all;
+        }
+
+        .slide.prev {
+            opacity: 0;
+            transform: translateX(-100%);
+        }
+
+        /* ── Slide Types ── */
+        .slide-cover {
+            background: radial-gradient(ellipse at 30% 50%, #1A2A8F22, transparent),
+                        radial-gradient(ellipse at 70% 50%, #4A6CF722, transparent);
+        }
+
+        .slide-number {
+            font-size: 13px;
+            color: #4A6CF7;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin-bottom: 20px;
+        }
+
+        .slide-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(135deg, #4A6CF7, #2B47C9);
+            color: #fff;
+            padding: 6px 16px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            margin-bottom: 24px;
+        }
+
+        h1.slide-title {
+            font-size: clamp(36px, 6vw, 72px);
+            font-weight: 900;
+            line-height: 1.1;
+            letter-spacing: -2px;
+            background: linear-gradient(135deg, #FFFFFF, #8888AA);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 20px;
+        }
+
+        h2.slide-title {
+            font-size: clamp(28px, 4vw, 52px);
+            font-weight: 800;
+            color: #FFFFFF;
+            margin-bottom: 16px;
+        }
+
+        .slide-subtitle {
+            font-size: clamp(16px, 2.5vw, 24px);
+            color: #8888AA;
+            max-width: 700px;
+            line-height: 1.6;
+        }
+
+        .slide-content {
+            max-width: 900px;
+            width: 100%;
+        }
+
+        .slide-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            text-align: left;
+        }
+
+        .slide-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            background: rgba(74, 108, 247, 0.08);
+            border: 1px solid rgba(74, 108, 247, 0.2);
+            border-radius: 16px;
+            padding: 20px 24px;
+            font-size: clamp(14px, 1.8vw, 20px);
+            color: #E0E0FF;
+            line-height: 1.5;
+        }
+
+        .slide-list li::before {
+            content: '▸';
+            color: #4A6CF7;
+            font-size: 20px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        /* ── Bottom Bar ── */
+        #bottom-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 40px;
+            background: #12121C;
+            border-top: 1px solid rgba(74, 108, 247, 0.15);
+        }
+
+        #slide-counter {
+            font-size: 14px;
+            color: #8888AA;
+            font-weight: 600;
+        }
+
+        #bottom-title {
+            font-size: 14px;
+            color: #4A6CF7;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        .dot-nav {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .dot-nav .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 99px;
+            background: #1A1A2C;
+            border: 1px solid rgba(74,108,247,0.3);
+            transition: all 0.3s;
+        }
+
+        .dot-nav .dot.active {
+            width: 20px;
+            background: #4A6CF7;
+        }
+
+        /* ── Decorative ── */
+        .glow-orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.15;
+            pointer-events: none;
+        }
+
+        .glow-orb-1 { width: 400px; height: 400px; background: #4A6CF7; top: -100px; right: -100px; }
+        .glow-orb-2 { width: 300px; height: 300px; background: #2B47C9; bottom: 0; left: -80px; }
+    </style>
+</head>
+<body>
+
+<div id="progress-bar" style="width: 0%"></div>
+
+<div class="slides-wrapper">
+    <div class="glow-orb glow-orb-1"></div>
+    <div class="glow-orb glow-orb-2"></div>
+
+    <!-- ═══ SLIDE 1: Cover ═══ -->
+    <div class="slide slide-cover active" data-title="Sandigan ERP System" data-subtitle="Carwash & Car Rental Management" data-notes="Welcome panel. Introduce the team and the Sandigan system overview.">
+        <div class="slide-badge">🎓 Thesis Defense 2026</div>
+        <h1 class="slide-title">Sandigan ERP System</h1>
+        <p class="slide-subtitle">Carwash & Car Rental Management Platform</p>
+    </div>
+
+    <!-- ═══ SLIDE 2: Introduction ═══ -->
+    <div class="slide" data-title="Introduction" data-subtitle="What is Sandigan?" data-notes="Explain the problem: manual record-keeping in carwash businesses leads to errors and inefficiency.">
+        <div class="slide-content">
+            <div class="slide-number">01 — INTRODUCTION</div>
+            <h2 class="slide-title">What is Sandigan?</h2>
+            <p class="slide-subtitle" style="margin-bottom: 32px">An integrated ERP solution designed for local carwash and car rental businesses in the Philippines.</p>
+            <ul class="slide-list">
+                <li>Automates bookings, billing, and service tracking</li>
+                <li>Provides a real-time web dashboard for admin and employees</li>
+                <li>Includes a mobile app for customers and detailers</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ═══ SLIDE 3: Problem Statement ═══ -->
+    <div class="slide" data-title="Problem Statement" data-subtitle="The Challenge" data-notes="Discuss how most carwash businesses in the Philippines rely on paper-based systems.">
+        <div class="slide-content">
+            <div class="slide-number">02 — PROBLEM</div>
+            <h2 class="slide-title">The Challenge</h2>
+            <ul class="slide-list">
+                <li>Manual record-keeping causes data errors and revenue loss</li>
+                <li>No real-time visibility into bookings and earnings</li>
+                <li>Inefficient scheduling leads to poor customer experience</li>
+                <li>Lack of analytics tools for informed business decisions</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ═══ SLIDE 4: Objectives ═══ -->
+    <div class="slide" data-title="Objectives" data-subtitle="What we aimed to build" data-notes="Enumerate the specific objectives of the study.">
+        <div class="slide-content">
+            <div class="slide-number">03 — OBJECTIVES</div>
+            <h2 class="slide-title">Objectives</h2>
+            <ul class="slide-list">
+                <li>Develop a web-based admin and employee management system</li>
+                <li>Build a cross-platform mobile app for customers and detailers</li>
+                <li>Implement real-time booking and notification systems</li>
+                <li>Generate automated financial and operational reports</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ═══ SLIDE 5: System Architecture ═══ -->
+    <div class="slide" data-title="System Architecture" data-subtitle="Tech Stack" data-notes="Walk the panel through the 3-tier architecture: React frontend, Node.js backend, MongoDB database.">
+        <div class="slide-content">
+            <div class="slide-number">04 — ARCHITECTURE</div>
+            <h2 class="slide-title">System Architecture</h2>
+            <ul class="slide-list">
+                <li><strong style="color:#4A6CF7">Frontend:</strong> React.js + Vite — Admin & Employee Web Dashboard</li>
+                <li><strong style="color:#4A6CF7">Mobile:</strong> React Native (Expo) — Customer & Detailer App</li>
+                <li><strong style="color:#4A6CF7">Backend:</strong> Node.js + Express.js REST API</li>
+                <li><strong style="color:#4A6CF7">Database:</strong> MongoDB (Mongoose ODM)</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ═══ SLIDE 6: Features ═══ -->
+    <div class="slide" data-title="Key Features" data-subtitle="Core Functionalities" data-notes="Highlight the main features of the system. Ask each team member to elaborate on their module.">
+        <div class="slide-content">
+            <div class="slide-number">05 — FEATURES</div>
+            <h2 class="slide-title">Key Features</h2>
+            <ul class="slide-list">
+                <li>📅 Online booking with real-time bay availability</li>
+                <li>📊 Admin dashboard with analytics and audit logs</li>
+                <li>💰 Payroll, attendance, and employee management</li>
+                <li>🔔 Push notifications for booking status updates</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ═══ SLIDE 7: Demo ═══ -->
+    <div class="slide" data-title="System Demo" data-subtitle="Live Walkthrough" data-notes="This is the demo slide. Switch to the live system for demonstration. Come back here after.">
+        <div class="slide-badge">🎬 Live Demo</div>
+        <h2 class="slide-title">System Demonstration</h2>
+        <p class="slide-subtitle">Live walkthrough of the Sandigan ERP platform</p>
+    </div>
+
+    <!-- ═══ SLIDE 8: Conclusion ═══ -->
+    <div class="slide" data-title="Conclusion" data-subtitle="Summary & Recommendations" data-notes="Wrap up the defense. Thank the panel and invite questions.">
+        <div class="slide-content">
+            <div class="slide-number">08 — CONCLUSION</div>
+            <h2 class="slide-title">Conclusion</h2>
+            <ul class="slide-list">
+                <li>Successfully built a full-stack ERP for carwash operations</li>
+                <li>Reduced manual workload through automation and real-time data</li>
+                <li>Future work: AI-based demand forecasting and multi-branch support</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- ═══ SLIDE 9: Thank You ═══ -->
+    <div class="slide slide-cover" data-title="Thank You!" data-subtitle="Questions & Open Floor" data-notes="Thank the panel. Open the floor for questions.">
+        <div class="slide-badge">🙏 Q & A</div>
+        <h1 class="slide-title">Thank You!</h1>
+        <p class="slide-subtitle">We welcome your questions and insights from the panel.</p>
+    </div>
+</div>
+
+<!-- Bottom bar -->
+<div id="bottom-bar">
+    <span id="slide-counter">Slide 1 / 9</span>
+    <div class="dot-nav" id="dot-nav"></div>
+    <span id="bottom-title">Sandigan ERP System</span>
+</div>
+
+<script>
+    // ── Connect to PressMote Server ───────────────────────────────────────────
+    const socket = io({ query: { type: 'browser' } });
+
+    const slides = document.querySelectorAll('.slide');
+    const totalSlides = slides.length;
+    let currentSlide = 0;
+
+    // Build dot nav
+    const dotNav = document.getElementById('dot-nav');
+    slides.forEach((_, i) => {
+        const dot = document.createElement('div');
+        dot.className = 'dot' + (i === 0 ? ' active' : '');
+        dot.addEventListener('click', () => goTo(i));
+        dotNav.appendChild(dot);
+    });
+
+    // Register slides with server
+    socket.on('connect', () => {
+        socket.emit('register_slides', { totalSlides });
+        emitCurrentSlide();
+    });
+
+    // Server → Browser: go to slide
+    socket.on('slide_state', (data) => {
+        if (data.currentSlide !== undefined && data.currentSlide !== currentSlide) {
+            goTo(data.currentSlide, false);
+        }
+    });
+
+    // ── Navigation ─────────────────────────────────────────────────────────────
+    function goTo(index, emit = true) {
+        if (index < 0 || index >= totalSlides) return;
+        slides[currentSlide].className = 'slide prev';
+        currentSlide = index;
+        slides[currentSlide].className = 'slide active';
+
+        updateUI();
+
+        if (emit) emitCurrentSlide();
+    }
+
+    function emitCurrentSlide() {
+        const s = slides[currentSlide];
+        socket.emit('slide_changed', {
+            currentSlide,
+            totalSlides,
+            title: s.dataset.title || '',
+            subtitle: s.dataset.subtitle || '',
+            notes: s.dataset.notes || '',
+        });
+    }
+
+    function updateUI() {
+        // Progress bar
+        const pct = totalSlides > 1 ? (currentSlide / (totalSlides - 1)) * 100 : 0;
+        document.getElementById('progress-bar').style.width = pct + '%';
+
+        // Counter
+        document.getElementById('slide-counter').textContent = `Slide ${currentSlide + 1} / ${totalSlides}`;
+
+        // Bottom title
+        document.getElementById('bottom-title').textContent = slides[currentSlide].dataset.title || '';
+
+        // Dots
+        document.querySelectorAll('.dot').forEach((d, i) => {
+            d.className = 'dot' + (i === currentSlide ? ' active' : '');
+        });
+    }
+
+    // Keyboard support (arrow keys still work on laptop)
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'Space') goTo(currentSlide + 1);
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') goTo(currentSlide - 1);
+    });
+
+    updateUI();
+</script>
+</body>
+</html>

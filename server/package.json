@@ -1,0 +1,24 @@
+{
+  "name": "pressmote-server",
+  "version": "1.0.0",
+  "description": "PressMote WebSocket server — runs on the presenter's laptop",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "build-exe": "node build-exe.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.8.1",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  },
+  "pkg": {
+    "assets": [
+      "presentation/**/*"
+    ]
+  }
+}
